@@ -581,3 +581,89 @@ from tkinter import filedialog
 ## Sonuç
 
 Uygulama tamamlandı. `python main.py` ile açılıyor. Fotoğraf açılıyor, filtreler uygulanıyor, damga basılıyor, parlaklık ayarlanıyor ve sonuç kaydediliyor. Çekirdek (islemler.py) ile arayüz (uygulama.py) ayrı olduğu için yeni bir filtre eklemek iki adım: islemler.py'ye fonksiyonu yaz, uygulama.py'deki listeye bir buton satırı ekle.
+
+## Ek Görev: Histogram - `histogram` branch'i
+
+Fotoğraftaki piksellerin parlaklık dağılımını sayıp ayrı bir pencerede çubuk grafik olarak gösteriyor. Grafik canlı: parlaklık kaydırıcısını oynatınca grafiğin kaydığını görebiliyorsun.
+
+### Fikir
+
+0 (siyah) ile 255 (beyaz) arasındaki her parlaklık değerinden fotoğrafta kaç piksel olduğunu sayıyoruz. Bu "fotoğraf = sayı dizisi" fikrini görünür hâle getiriyor. Karanlık fotoğrafta çubuklar solda, aydınlık fotoğrafta sağda toplanıyor.
+
+### histogram(d)
+
+```python
+def histogram(d):
+    g = gri(d)[:, :, 0]
+    sayilar, _ = np.histogram(g, bins=256, range=(0, 256))
+    return sayilar
+```
+
+- Parlaklık için önce fotoğrafı gri yapıp tek kanalı alıyoruz.
+- `np.histogram` frekans sayıyor. `bins=256` 256 ayrı kutu, yani her parlaklık değeri için bir kutu demek.
+- İki şey döndürüyor: sayılar ve kutuların sınırları. Sınırlar lazım olmadığı için `_` ile atlıyoruz.
+- Sonuç 256 elemanlı bir dizi. Örneğin `sayilar[0]` tamamen siyah piksel sayısı.
+
+### Arayüz
+
+**Değişken ve buton**
+
+```python
+        self.hist_tuval = None
+```
+
+```python
+            ("Histogram", self.histogram_ac),
+```
+
+- Başta histogram penceresi kapalı olduğu için `None`.
+
+**histogram_ac()**
+
+```python
+    def histogram_ac(self):
+        pencere = tk.Toplevel(self.kok)
+        pencere.title("Histogram")
+        self.hist_tuval = tk.Canvas(pencere, width=512, height=200, bg="white")
+        self.hist_tuval.pack()
+        self.histogram_ciz()
+```
+
+- `Toplevel` ana pencereden ayrı ikinci bir pencere açıyor.
+- `Canvas` üstüne çizgi ve dikdörtgen çizebildiğimiz bir tuval. Grafiği burada çiziyoruz.
+
+**histogram_ciz()**
+
+```python
+    def histogram_ciz(self):
+        if self.hist_tuval is None or not self.hist_tuval.winfo_exists():
+            return
+        sayilar = F.histogram(self.dizi)
+        en_buyuk = sayilar.max()
+        self.hist_tuval.delete("all")
+        for i in range(256):
+            boy = sayilar[i] / en_buyuk * 200
+            self.hist_tuval.create_rectangle(i * 2, 200 - boy, i * 2 + 2, 200,
+                                             fill="black")
+```
+
+- Pencere hiç açılmadıysa ya da kullanıcı kapattıysa bir şey yapmadan çıkıyoruz. `winfo_exists()` pencerenin hâlâ açık olup olmadığını söylüyor.
+- `delete("all")` eski grafiği siliyor.
+- Her değer için bir çubuk çiziyoruz. Çubuğun boyu en çok tekrarlanan değere göre oranlanıyor, en uzun çubuk 200 piksel oluyor.
+- Tuvalde y ekseni aşağı doğru artıyor. Bu yüzden çubuk 200'den (en alt) yukarı doğru `200 - boy`'a kadar çiziliyor.
+- Her çubuk 2 piksel genişliğinde, toplam 512 piksel.
+
+**Canlı güncelleme**
+
+```python
+        self.histogram_ciz()
+```
+
+- Bu satırı `goster()` fonksiyonunun sonuna ekledim. Ekrandaki fotoğraf her değiştiğinde (filtre, damga, kaydırıcı) histogram da yeniden çiziliyor.
+- Kaydırıcıyı sağa çekince bütün çubuklar sağa kayıyor ve 255'te birikiyor (taşma `clip` ile kesildiği için).
+
+### Ne öğrendim?
+
+- Histogram bir frekans sayma işlemi. numpy'de `np.histogram` ile tek satır.
+- Tkinter'da `Toplevel` ile ikinci pencere ve `Canvas` ile basit çizim yapılabiliyor.
+- Parlaklık her piksele aynı sayıyı eklediği için histogramı olduğu gibi sağa veya sola kaydırıyor.

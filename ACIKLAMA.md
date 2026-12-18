@@ -581,3 +581,91 @@ from tkinter import filedialog
 ## Sonuç
 
 Uygulama tamamlandı. `python main.py` ile açılıyor. Fotoğraf açılıyor, filtreler uygulanıyor, damga basılıyor, parlaklık ayarlanıyor ve sonuç kaydediliyor. Çekirdek (islemler.py) ile arayüz (uygulama.py) ayrı olduğu için yeni bir filtre eklemek iki adım: islemler.py'ye fonksiyonu yaz, uygulama.py'deki listeye bir buton satırı ekle.
+
+## Ek Görev: Boya Kovası - `boya-kovasi` branch'i
+
+Fotoğrafta bir yere tıklayınca o noktadan başlayıp rengi benzer olan bütün komşu pikselleri kırmızıya boyuyor. Paint'teki boya kovası gibi.
+
+### Fikir: graf gezme (BFS)
+
+Her pikseli bir düğüm, sağ, sol, üst ve alt komşularını da ona bağlı düğümler gibi düşünüyoruz. Tıklanan pikselden başlayıp kuyruk yardımıyla komşulara yayılıyoruz. Buna BFS (genişlik öncelikli arama) deniyor.
+
+İlk akla gelen yöntem özyineleme (fonksiyonun kendini çağırması). Ama büyük bir alanı boyarken binlerce kez iç içe çağrı oluyor. Python'un özyineleme sınırı yaklaşık 1000 olduğu için program `RecursionError` ile çöküyor. Bu yüzden kuyruklu (iteratif) yöntem kullandım.
+
+### import
+
+```python
+from collections import deque
+```
+
+- `deque` iki ucundan hızlı ekleme ve çıkarma yapılabilen bir liste. Kuyruk olarak kullanıyoruz. Normal listede `pop(0)` yavaş, `deque`'de `popleft()` hızlı.
+
+### boya_kovasi(d, x, y, renk, tolerans=40)
+
+```python
+    h, w = d.shape[0], d.shape[1]
+    baslangic = d[y, x].astype(int)
+    benzer = np.abs(d.astype(int) - baslangic).max(axis=2) <= tolerans
+```
+
+- Dikkat: numpy'de önce satır (y), sonra sütun (x) yazılıyor. Bu yüzden `d[y, x]`.
+- `baslangic` tıklanan pikselin rengi.
+- `benzer` her piksel için "rengi başlangıç rengine yeterince yakın mı" bilgisini tutan True/False tablosu. Her kanaldaki farkın en büyüğü toleranstan küçükse True.
+- Bu tabloyu en başta numpy ile bir kere hesaplıyoruz. Böylece döngü içinde her piksel için tekrar hesap yapmıyoruz ve boyama çok hızlanıyor.
+
+```python
+    sonuc = d.copy()
+    ziyaret = np.zeros((h, w), dtype=bool)
+    kuyruk = deque()
+    kuyruk.append((x, y))
+    ziyaret[y, x] = True
+```
+
+- `sonuc` boyanmış fotoğraf. Orijinali bozmamak için kopyasını alıyoruz.
+- `ziyaret` (ziyaret edildi matrisi) hangi piksellere baktığımızı tutuyor. Bu olmasa aynı pikseller tekrar tekrar kuyruğa girer ve döngü bitmez.
+- Kuyruğa ilk olarak tıklanan pikseli koyuyoruz.
+
+```python
+    while kuyruk:
+        cx, cy = kuyruk.popleft()
+        sonuc[cy, cx] = renk
+        for nx, ny in [(cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)]:
+            if 0 <= nx < w and 0 <= ny < h:
+                if not ziyaret[ny, nx] and benzer[ny, nx]:
+                    ziyaret[ny, nx] = True
+                    kuyruk.append((nx, ny))
+    return sonuc
+```
+
+- Kuyruk boşalana kadar dönüyoruz. Her turda kuyruğun başındaki pikseli alıp boyuyoruz.
+- Sonra 4 komşusuna bakıyoruz: sağ, sol, alt, üst.
+- Komşu fotoğrafın dışındaysa atlıyoruz. Daha önce ziyaret edilmediyse ve rengi benzerse ziyaret edildi diye işaretleyip kuyruğa ekliyoruz.
+- `popleft` yerine `pop` kullansaydık kuyruk değil yığın olurdu ve bu DFS olurdu. Sonuç aynı çıkar, sadece boyama sırası değişir.
+
+### Arayüz
+
+Resim alanına fare tıklamasını bağladım:
+
+```python
+        self.resim_etiketi.bind("<Button-1>", self.boya)
+```
+
+- `bind` bir olayı fonksiyona bağlıyor. `<Button-1>` farenin sol tuşu. Butonlardaki `command` ile aynı mantık.
+
+```python
+    def boya(self, olay):
+        x, y = olay.x, olay.y
+        h, w = self.dizi.shape[0], self.dizi.shape[1]
+        if 0 <= x < w and 0 <= y < h:
+            self.uygula(lambda d: F.boya_kovasi(d, x, y, (255, 0, 0)))
+```
+
+- `olay.x` ve `olay.y` tıklanan noktanın resim alanındaki koordinatları.
+- Resim alanının ince bir kenarlığı var. Tam kenara tıklanınca koordinat fotoğrafın dışına çıkabiliyor. `if` bunu engelliyor.
+- Boyama da bir filtre gibi `uygula` ile yapılıyor. Böylece Sıfırla ve kaydırıcı onunla da çalışıyor.
+
+### Ne öğrendim?
+
+- Pikseller graf gibi düşünülebiliyor. Boya kovası birebir BFS.
+- Derin özyineleme Python'da çöküyor. Kuyrukla yazılan iteratif yöntem çökmüyor.
+- Ziyaret edildi matrisi olmazsa gezinme sonsuz döngüye giriyor.

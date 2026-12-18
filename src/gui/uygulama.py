@@ -25,6 +25,7 @@ class Uygulama:
 
         self.resim_etiketi = tk.Label(kok)
         self.resim_etiketi.pack()
+        self.resim_etiketi.bind("<Button-1>", self.boya)
 
         self._buton_cubugu([
             ("Gri", lambda: self.uygula(F.gri)),
@@ -72,6 +73,12 @@ class Uygulama:
     def damgala(self):
         metin = self.damga_metni.get()
         self.uygula(lambda d: F.damga(d, metin))
+
+    def boya(self, olay):
+        x, y = olay.x, olay.y
+        h, w = self.dizi.shape[0], self.dizi.shape[1]
+        if 0 <= x < w and 0 <= y < h:
+            self.uygula(lambda d: F.boya_kovasi(d, x, y, (255, 0, 0)))
 
     def kaydir(self, deger):
         self.dizi = F.parlaklik(self.taban, int(deger))

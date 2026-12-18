@@ -175,3 +175,118 @@ def keskinlestir(d):
 - Bazı filtreleri piksel piksel kendim yazabiliyorum (eşik, sepya).
 - Zor matematiği olanlar için hazır kütüphane kullanmak daha mantıklı (bulanık, kenar, keskinleştir).
 - numpy ile Pillow arasında `Image.fromarray` ve `np.array` ile gidip gelebiliyorum.
+
+## 3. Part: Döndür, aynala ve damga (src/core/islemler.py)
+
+Bu partla birlikte çekirdek bitti. Döndür ve aynala renk filtrelerinden farklı. Piksellerin değerini değil yerini değiştiriyorlar. Damga ise fotoğrafın üstüne yarı saydam yazı basıyor.
+
+### import satırı değişti
+
+```python
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+```
+
+- `ImageDraw` resmin üstüne dikdörtgen ve yazı çizmek için.
+- `ImageFont` yazının yazı tipini ve boyutunu seçmek için.
+
+### dondur(d)
+
+```python
+def dondur(d):
+    return np.rot90(d, k=-1).copy()
+```
+
+- `np.rot90` diziyi 90 derece çeviriyor. Normalde sola çeviriyor. `k=-1` verince sağa yani saat yönüne çeviriyor.
+- Tek bir pikselin bile değeri değişmiyor. Sadece satırlar sütun oluyor.
+- Boyut da yer değiştiriyor: 320×240 olan fotoğraf 240×320 oluyor.
+- 4 kere döndürünce fotoğraf orijinal hâline geri dönüyor.
+- `.copy()` dizinin bellekte düzgün sıralı (bitişik) olmasını sağlıyor. Yoksa Pillow fotoğrafı göstermekte sorun çıkarabiliyor.
+
+### aynala(d)
+
+```python
+def aynala(d):
+    return np.fliplr(d).copy()
+```
+
+- `np.fliplr` (flip left-right) her satırı ters çeviriyor. İlk sütun son sütun oluyor, ayna gibi.
+- Bu da döndür gibi geometrik bir işlem. Değerler aynı kalıyor, sadece yerleri değişiyor.
+- 2 kere aynalayınca fotoğraf eski hâline dönüyor.
+- `np.flipud` ile dikey (üst-alt) aynalama da yapılabiliyor.
+
+### damga(d, metin="© Foto Filtre")
+
+Bu fonksiyon diğerlerinden uzun. Parça parça açıklıyorum.
+
+**1) Fotoğrafı saydamlık kanalı olan formata çevir**
+
+```python
+    im = Image.fromarray(d.astype(np.uint8)).convert("RGBA")
+    h, w = d.shape[0], d.shape[1]
+```
+
+- RGBA formatında RGB'ye ek olarak dördüncü bir kanal var: A (alpha). Bu kanal saydamlığı tutuyor. 0 tamamen şeffaf, 255 tamamen opak.
+- `h` yükseklik, `w` genişlik.
+
+**2) Yazı boyutunu ve yazı tipini seç**
+
+```python
+    punto = max(14, w // 16)
+    try:
+        font = ImageFont.truetype("arialbd.ttf", punto)
+    except OSError:
+        font = ImageFont.load_default()
+```
+
+- Yazı boyutu fotoğrafın genişliğine göre ayarlanıyor. Genişliğin 16'da biri, ama en az 14.
+- Önce Arial Bold yazı tipini açmaya çalışıyoruz. Bilgisayarda yoksa hata vermesin diye Pillow'un varsayılan yazı tipini kullanıyoruz. `try / except` bu işe yarıyor.
+- Not: Windows'ta Arial var, Türkçe karakterler düzgün çıkıyor. Varsayılan yazı tipi ise "ı" gibi harfleri gösteremeyebiliyor.
+
+**3) Ayrı ve şeffaf bir katman oluştur**
+
+```python
+    katman = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    ciz = ImageDraw.Draw(katman)
+```
+
+- Fotoğrafla aynı boyutta tamamen şeffaf bir katman açıyoruz. `(0, 0, 0, 0)` içindeki son 0 tamamen saydam demek.
+- Yazıyı direkt fotoğrafa değil bu katmana çiziyoruz. `ciz` ile bu katmanın üstüne çizim yapabiliyoruz.
+
+**4) Yazının boyutunu ölç ve yerini hesapla**
+
+```python
+    sol, ust, sag, alt = ciz.textbbox((0, 0), metin, font=font)
+    tw, th = sag - sol, alt - ust
+    pay = punto // 3
+    x, y = w - tw - 2 * pay - 6, h - th - 2 * pay - 6
+```
+
+- `textbbox` yazının kaplayacağı kutunun köşelerini veriyor. Buradan yazının genişliğini (`tw`) ve yüksekliğini (`th`) buluyoruz.
+- `pay` yazının etrafında bırakılan boşluk.
+- `x, y` yazının başlayacağı nokta. Sağ alt köşeye denk gelecek şekilde hesaplanıyor.
+
+**5) Yarı saydam şeridi ve yazıyı çiz**
+
+```python
+    ciz.rectangle([x - pay, y - pay, x + tw + pay, y + th + pay],
+                  fill=(0, 0, 0, 110))
+    ciz.text((x - sol, y - ust), metin, fill=(255, 255, 255, 235), font=font)
+```
+
+- Önce yazının arkasına koyu bir dikdörtgen çiziyoruz. `(0, 0, 0, 110)` siyah ama yaklaşık %43 opak. Arkasındaki fotoğraf hafif görünmeye devam ediyor.
+- Sonra üstüne beyaz yazıyı yazıyoruz. `235` neredeyse opak demek.
+
+**6) İki katmanı birleştir**
+
+```python
+    return np.array(Image.alpha_composite(im, katman).convert("RGB"))
+```
+
+- `alpha_composite` şeffaf katmanı fotoğrafın üstüne bindiriyor. Saydamlık değerlerine göre iki katmanı harmanlıyor.
+- `.convert("RGB")` ile alpha kanalını atıp normal fotoğrafa dönüyoruz. Sonra numpy dizisine çeviriyoruz.
+
+### Bu partta ne öğrendim?
+
+- Döndür ve aynala değerleri değil piksellerin yerini değiştiriyor (geometrik işlem).
+- Renk filtreleri ise değerleri değiştiriyor.
+- Saydamlık alpha kanalında tutuluyor. Ayrı bir katmana çizip `alpha_composite` ile birleştirince yarı saydam damga elde ediliyor.

@@ -1,5 +1,5 @@
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 
 def yukle(yol):
@@ -54,3 +54,32 @@ def kenar(d):
 def keskinlestir(d):
     im = Image.fromarray(d).filter(ImageFilter.SHARPEN)
     return np.array(im)
+
+
+def dondur(d):
+    return np.rot90(d, k=-1).copy()
+
+
+def aynala(d):
+    return np.fliplr(d).copy()
+
+
+def damga(d, metin="© Foto Filtre"):
+    im = Image.fromarray(d.astype(np.uint8)).convert("RGBA")
+    h, w = d.shape[0], d.shape[1]
+    punto = max(14, w // 16)
+    try:
+        font = ImageFont.truetype("arialbd.ttf", punto)
+    except OSError:
+        font = ImageFont.load_default()
+
+    katman = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    ciz = ImageDraw.Draw(katman)
+    sol, ust, sag, alt = ciz.textbbox((0, 0), metin, font=font)
+    tw, th = sag - sol, alt - ust
+    pay = punto // 3
+    x, y = w - tw - 2 * pay - 6, h - th - 2 * pay - 6
+    ciz.rectangle([x - pay, y - pay, x + tw + pay, y + th + pay],
+                  fill=(0, 0, 0, 110))
+    ciz.text((x - sol, y - ust), metin, fill=(255, 255, 255, 235), font=font)
+    return np.array(Image.alpha_composite(im, katman).convert("RGB"))

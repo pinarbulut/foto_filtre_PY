@@ -83,3 +83,25 @@ def damga(d, metin="© Foto Filtre"):
                   fill=(0, 0, 0, 110))
     ciz.text((x - sol, y - ust), metin, fill=(255, 255, 255, 235), font=font)
     return np.array(Image.alpha_composite(im, katman).convert("RGB"))
+
+
+def sobel(d):
+    g = gri(d)[:, :, 0].astype(np.float32)
+    kx = np.array([[-1, 0, 1],
+                   [-2, 0, 2],
+                   [-1, 0, 1]])
+    ky = np.array([[-1, -2, -1],
+                   [0, 0, 0],
+                   [1, 2, 1]])
+
+    p = np.pad(g, 1, mode="edge")
+    h, w = g.shape
+    gx = np.zeros((h, w))
+    gy = np.zeros((h, w))
+    for i in range(3):
+        for j in range(3):
+            gx += kx[i, j] * p[i:i + h, j:j + w]
+            gy += ky[i, j] * p[i:i + h, j:j + w]
+
+    k = np.clip(np.sqrt(gx ** 2 + gy ** 2), 0, 255).astype(np.uint8)
+    return np.stack([k, k, k], axis=2)

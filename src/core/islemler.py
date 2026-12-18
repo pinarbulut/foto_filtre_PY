@@ -83,3 +83,9 @@ def damga(d, metin="© Foto Filtre"):
                   fill=(0, 0, 0, 110))
     ciz.text((x - sol, y - ust), metin, fill=(255, 255, 255, 235), font=font)
     return np.array(Image.alpha_composite(im, katman).convert("RGB"))
+
+
+def histogram(d):
+    g = gri(d)[:, :, 0]
+    sayilar, _ = np.histogram(g, bins=256, range=(0, 256))
+    return sayilar

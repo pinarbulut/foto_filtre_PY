@@ -290,3 +290,160 @@ Bu fonksiyon diğerlerinden uzun. Parça parça açıklıyorum.
 - Döndür ve aynala değerleri değil piksellerin yerini değiştiriyor (geometrik işlem).
 - Renk filtreleri ise değerleri değiştiriyor.
 - Saydamlık alpha kanalında tutuluyor. Ayrı bir katmana çizip `alpha_composite` ile birleştirince yarı saydam damga elde ediliyor.
+
+## 4. Part: Pencere (src/gui/uygulama.py) ve main.py
+
+Çekirdek hazır olduğu için artık filtreleri butonlarla kullanacağımız bir pencere yaptım. Pencere için Tkinter kullandım. Tkinter Python ile birlikte geliyor, ayrıca kurmaya gerek yok.
+
+### CLI ile GUI farkı: olay döngüsü
+
+Komut satırı programı yukarıdan aşağı çalışıp bitiyor. Pencereli programda ise `mainloop()` programı bekletiyor. Pencere açık kalıyor ve kullanıcının tıklamalarını dinliyor. Bir butona basılınca Tkinter o butona bağlı fonksiyonu çağırıyor. Biz sadece "şu olunca şunu yap" kısmını yazıyoruz.
+
+### import satırları
+
+```python
+import tkinter as tk
+
+from PIL import Image, ImageTk
+
+from src.core import islemler as F
+```
+
+- `tkinter` pencere, buton ve yazı kutusu için.
+- `ImageTk` Pillow resmini Tkinter'ın gösterebileceği formata çeviriyor.
+- `islemler as F` çekirdekteki fonksiyonları `F.gri`, `F.sepya` diye çağırmak için. Arayüz filtrelerin nasıl çalıştığını bilmiyor, sadece çağırıyor.
+
+### Uygulama sınıfı ve `__init__`
+
+Pencerenin tüm parçalarını ve ekrandaki fotoğrafı bir sınıfın içinde tutuyoruz. `self.` ile başlayan her şey sınıfın içindeki fonksiyonlardan erişilebiliyor.
+
+```python
+        self.kok = kok
+        kok.title("Mini Foto Filtre")
+
+        self.dizi = F.yukle("ornek/manzara.png")
+```
+
+- `kok` ana pencere. Başlığını "Mini Foto Filtre" yapıyoruz.
+- `self.dizi` ekranda gösterilen fotoğrafın numpy dizisi. Açılışta örnek fotoğrafı yüklüyoruz.
+
+### Buton çubukları
+
+```python
+        self._buton_cubugu([
+            ("↻ Döndür", lambda: self.uygula(F.dondur)),
+            ("⇄ Aynala", lambda: self.uygula(F.aynala)),
+        ])
+```
+
+- Her satırda bir buton var: önce butonun üstündeki yazı, sonra tıklanınca çalışacak fonksiyon.
+- `lambda` küçük, isimsiz bir fonksiyon. Butona "tıklanınca `self.uygula(F.dondur)` çalıştır" demek için kullanıyoruz. `lambda` olmadan yazsaydık fonksiyon buton oluşurken hemen çalışırdı.
+- Parlaklık ve eşik gibi ek sayı isteyen filtrelerde iç içe lambda var: `lambda d: F.parlaklik(d, 40)`. Bu, "fotoğrafa 40 parlaklık ekle" demek.
+- Yeni bir filtre eklemek için listeye bir satır eklemek yeterli.
+
+### Resim alanı
+
+```python
+        self.resim_etiketi = tk.Label(kok)
+        self.resim_etiketi.pack()
+```
+
+- `Label` normalde yazı göstermek için kullanılıyor ama resim de gösterebiliyor. Fotoğrafı burada gösteriyoruz.
+- `.pack()` parçayı pencereye yerleştiriyor. Parçalar eklendiği sırayla yukarıdan aşağı diziliyor.
+
+### Damga satırı
+
+```python
+        cerceve = tk.Frame(kok)
+        cerceve.pack()
+        self.damga_metni = tk.Entry(cerceve, width=24)
+        self.damga_metni.insert(0, "© Adınız")
+        self.damga_metni.pack(side="left")
+        tk.Button(cerceve, text="Damgala", command=self.damgala).pack(side="left")
+```
+
+- `Frame` parçaları yan yana koymak için kullandığımız boş bir kutu.
+- `Entry` kullanıcının yazı yazabildiği kutu. İçine başta "© Adınız" yazıyoruz.
+- `side="left"` parçaları alt alta değil yan yana diziyor.
+- `command=self.damgala` butona basılınca `damgala` fonksiyonunu çağırıyor.
+
+En sonda `self.goster()` ile açılıştaki fotoğrafı ekrana basıyoruz.
+
+### _buton_cubugu(butonlar)
+
+```python
+    def _buton_cubugu(self, butonlar):
+        cerceve = tk.Frame(self.kok)
+        cerceve.pack()
+        for yazi, komut in butonlar:
+            tk.Button(cerceve, text=yazi, command=komut).pack(side="left")
+```
+
+- Aynı kodu her buton için tekrar yazmamak için bu yardımcı fonksiyonu yaptık.
+- Bir çerçeve açıyor. Listedeki her (yazı, komut) çifti için bir buton oluşturup yan yana diziyor.
+
+### goster()
+
+```python
+    def goster(self):
+        im = Image.fromarray(self.dizi)
+        self.tk_resim = ImageTk.PhotoImage(im)
+        self.resim_etiketi.config(image=self.tk_resim)
+```
+
+- numpy dizisini önce Pillow resmine, sonra Tkinter resmine çeviriyoruz. Sonra resim alanına koyuyoruz.
+- Önemli tuzak: resmi `self.tk_resim` diye sınıfın içinde saklamak zorundayız. Sadece `tk_resim` deseydik fonksiyon bitince Python onu silerdi ve pencerede boş bir alan görürdük.
+
+### uygula(fn)
+
+```python
+    def uygula(self, fn):
+        self.dizi = fn(self.dizi)
+        self.goster()
+```
+
+- Bütün filtre butonları bu fonksiyonu kullanıyor. Hangi filtrenin uygulanacağı `fn` olarak geliyor.
+- Filtre güncel fotoğrafa uygulanıyor ve sonuç ekrana basılıyor. Filtreler üst üste birikiyor. Örneğin önce sepya sonra damga basılabiliyor.
+
+### damgala()
+
+```python
+    def damgala(self):
+        metin = self.damga_metni.get()
+        self.dizi = F.damga(self.dizi, metin)
+        self.goster()
+```
+
+- `.get()` yazı kutusundaki metni okuyor. Bu metni çekirdekteki `damga` fonksiyonuna gönderip sonucu gösteriyoruz.
+
+### calistir()
+
+```python
+def calistir():
+    kok = tk.Tk()
+    Uygulama(kok)
+    kok.mainloop()
+```
+
+- `tk.Tk()` ana pencereyi oluşturuyor.
+- `Uygulama(kok)` pencerenin içini kuruyor.
+- `mainloop()` olay döngüsünü başlatıyor. Pencere kapanana kadar program burada bekliyor.
+
+### main.py
+
+```python
+from src.gui.uygulama import calistir
+
+if __name__ == "__main__":
+    calistir()
+```
+
+- Programın giriş noktası. Sadece arayüzü başlatıyor, asıl kod `src` içinde.
+- `if __name__ == "__main__":` dosya direkt çalıştırılınca `calistir()` çalışsın demek. Başka bir dosya bunu import ederse pencere kendiliğinden açılmıyor.
+- Çalıştırmak için proje klasöründe terminale `python main.py` yazıyoruz.
+
+### Bu partta ne öğrendim?
+
+- Tkinter ile pencere, buton, resim alanı ve yazı kutusu yapmayı.
+- Buton tıklaması bir olay. `command` ile butona fonksiyon bağlanıyor.
+- Çekirdek ve arayüz ayrı. Arayüz filtreleri bilmiyor, sadece çağırıyor. Geçen haftaki CLI ödevinde de aynı mantık vardı.

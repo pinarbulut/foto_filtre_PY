@@ -14,6 +14,7 @@ class Uygulama:
         self.orijinal = F.yukle("ornek/manzara.png")
         self.dizi = self.orijinal.copy()
         self.taban = self.orijinal.copy()
+        self.hist_tuval = None
 
         self._buton_cubugu([
             ("Aç", self.ac),
@@ -37,6 +38,7 @@ class Uygulama:
             ("Bulanık", lambda: self.uygula(lambda d: F.bulanik(d, 3))),
             ("Kenar", lambda: self.uygula(F.kenar)),
             ("Keskinleştir", lambda: self.uygula(F.keskinlestir)),
+            ("Histogram", self.histogram_ac),
         ])
 
         cerceve = tk.Frame(kok)
@@ -62,6 +64,7 @@ class Uygulama:
         im = Image.fromarray(self.dizi)
         self.tk_resim = ImageTk.PhotoImage(im)
         self.resim_etiketi.config(image=self.tk_resim)
+        self.histogram_ciz()
 
     def uygula(self, fn):
         self.dizi = fn(self.dizi)
@@ -72,6 +75,24 @@ class Uygulama:
     def damgala(self):
         metin = self.damga_metni.get()
         self.uygula(lambda d: F.damga(d, metin))
+
+    def histogram_ac(self):
+        pencere = tk.Toplevel(self.kok)
+        pencere.title("Histogram")
+        self.hist_tuval = tk.Canvas(pencere, width=512, height=200, bg="white")
+        self.hist_tuval.pack()
+        self.histogram_ciz()
+
+    def histogram_ciz(self):
+        if self.hist_tuval is None or not self.hist_tuval.winfo_exists():
+            return
+        sayilar = F.histogram(self.dizi)
+        en_buyuk = sayilar.max()
+        self.hist_tuval.delete("all")
+        for i in range(256):
+            boy = sayilar[i] / en_buyuk * 200
+            self.hist_tuval.create_rectangle(i * 2, 200 - boy, i * 2 + 2, 200,
+                                             fill="black")
 
     def kaydir(self, deger):
         self.dizi = F.parlaklik(self.taban, int(deger))

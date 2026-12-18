@@ -1,3 +1,5 @@
+from collections import deque
+
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -83,3 +85,25 @@ def damga(d, metin="© Foto Filtre"):
                   fill=(0, 0, 0, 110))
     ciz.text((x - sol, y - ust), metin, fill=(255, 255, 255, 235), font=font)
     return np.array(Image.alpha_composite(im, katman).convert("RGB"))
+
+
+def boya_kovasi(d, x, y, renk, tolerans=40):
+    h, w = d.shape[0], d.shape[1]
+    baslangic = d[y, x].astype(int)
+    benzer = np.abs(d.astype(int) - baslangic).max(axis=2) <= tolerans
+
+    sonuc = d.copy()
+    ziyaret = np.zeros((h, w), dtype=bool)
+    kuyruk = deque()
+    kuyruk.append((x, y))
+    ziyaret[y, x] = True
+
+    while kuyruk:
+        cx, cy = kuyruk.popleft()
+        sonuc[cy, cx] = renk
+        for nx, ny in [(cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)]:
+            if 0 <= nx < w and 0 <= ny < h:
+                if not ziyaret[ny, nx] and benzer[ny, nx]:
+                    ziyaret[ny, nx] = True
+                    kuyruk.append((nx, ny))
+    return sonuc

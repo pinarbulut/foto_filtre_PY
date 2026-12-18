@@ -581,3 +581,74 @@ from tkinter import filedialog
 ## Sonuç
 
 Uygulama tamamlandı. `python main.py` ile açılıyor. Fotoğraf açılıyor, filtreler uygulanıyor, damga basılıyor, parlaklık ayarlanıyor ve sonuç kaydediliyor. Çekirdek (islemler.py) ile arayüz (uygulama.py) ayrı olduğu için yeni bir filtre eklemek iki adım: islemler.py'ye fonksiyonu yaz, uygulama.py'deki listeye bir buton satırı ekle.
+
+## Ek Görev: Kenar Bulma (Sobel) - `sobel` branch'i
+
+Derste Kenar butonu Pillow'un hazır `FIND_EDGES` filtresini kullanıyordu. Bu branch'te kenar bulmayı Sobel yöntemiyle kendim yazdım.
+
+### Fikir: çekirdek kaydırma (konvolüsyon)
+
+3×3'lük bir sayı tablosunu (çekirdek, kernel) fotoğrafın üstünde piksel piksel gezdiriyoruz. Her konumda çekirdekteki sayılarla altındaki 9 pikseli çarpıp topluyoruz. Bulanıklaştırma ve keskinleştirme de aslında aynı mantıkla çalışıyor, sadece çekirdekteki sayılar farklı.
+
+### sobel(d)
+
+```python
+    g = gri(d)[:, :, 0].astype(np.float32)
+```
+
+- Kenar için renge gerek yok. Önce gri yapıp tek kanalı alıyoruz.
+- `float32` yapıyoruz çünkü çarpımlarda negatif sayılar çıkacak. `uint8` negatif tutamıyor.
+
+```python
+    kx = np.array([[-1, 0, 1],
+                   [-2, 0, 2],
+                   [-1, 0, 1]])
+    ky = np.array([[-1, -2, -1],
+                   [0, 0, 0],
+                   [1, 2, 1]])
+```
+
+- `kx` yatay değişimi buluyor: sağdaki pikseller ile soldakiler arasındaki fark. Dikey kenarlarda büyük çıkıyor.
+- `ky` dikey değişimi buluyor: alttaki ile üstteki fark. Yatay kenarlarda büyük çıkıyor.
+- Düz bir bölgede pikseller aynı olduğu için sonuç 0 çıkıyor, yani kenar yok.
+
+```python
+    p = np.pad(g, 1, mode="edge")
+    h, w = g.shape
+```
+
+- Fotoğrafın kenarındaki piksellerin sağında veya üstünde komşu yok. `np.pad` fotoğrafın etrafına 1 piksellik çerçeve ekliyor. `mode="edge"` çerçeveyi en dıştaki piksellerin kopyasıyla dolduruyor.
+
+```python
+    gx = np.zeros((h, w))
+    gy = np.zeros((h, w))
+    for i in range(3):
+        for j in range(3):
+            gx += kx[i, j] * p[i:i + h, j:j + w]
+            gy += ky[i, j] * p[i:i + h, j:j + w]
+```
+
+- Burası kayan pencere kısmı. Her pikseli tek tek gezmek yerine çekirdeğin 9 hücresi için iç içe döngü kuruyoruz.
+- `p[i:i + h, j:j + w]` fotoğrafın i satır, j sütun kaydırılmış hâli. Bunu çekirdekteki sayıyla çarpıp topluyoruz.
+- 9 tur sonunda her piksel için 9 komşusunun ağırlıklı toplamı hesaplanmış oluyor. Piksel piksel döngüye göre çok daha hızlı.
+
+```python
+    k = np.clip(np.sqrt(gx ** 2 + gy ** 2), 0, 255).astype(np.uint8)
+    return np.stack([k, k, k], axis=2)
+```
+
+- Yatay ve dikey değişimi birleştirip kenarın gücünü buluyoruz (Pisagor gibi).
+- 255'i geçenleri `np.clip` ile kesiyoruz. Sonra tek kanalı üçe kopyalıyoruz.
+
+### Arayüz
+
+`uygulama.py`'de ikinci buton satırına bir satır ekledim:
+
+```python
+            ("Sobel", lambda: self.uygula(F.sobel)),
+```
+
+### Ne öğrendim?
+
+- Bulanık, keskin ve kenar filtreleri aynı "çekirdek kaydırma" fikrine dayanıyor.
+- numpy dilimleme ile kayan pencere yapılınca piksel piksel döngüye gerek kalmıyor.

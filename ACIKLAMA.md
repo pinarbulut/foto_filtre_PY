@@ -447,3 +447,137 @@ if __name__ == "__main__":
 - Tkinter ile pencere, buton, resim alanı ve yazı kutusu yapmayı.
 - Buton tıklaması bir olay. `command` ile butona fonksiyon bağlanıyor.
 - Çekirdek ve arayüz ayrı. Arayüz filtreleri bilmiyor, sadece çağırıyor. Geçen haftaki CLI ödevinde de aynı mantık vardı.
+
+## 5. Part: Kaydırıcı, Aç, Sıfırla ve Kaydet (src/gui/uygulama.py)
+
+Bu son partta uygulamayı tamamladım. Kendi fotoğrafını açıp kaydedebiliyorsun, orijinale geri dönebiliyorsun ve parlaklığı kaydırıcıyla canlı ayarlayabiliyorsun.
+
+### import satırı eklendi
+
+```python
+from tkinter import filedialog
+```
+
+- `filedialog` Windows'taki "dosya aç" ve "farklı kaydet" pencerelerini açıyor.
+
+### Fotoğrafın üç kopyası: orijinal, dizi, taban
+
+```python
+        self.orijinal = F.yukle("ornek/manzara.png")
+        self.dizi = self.orijinal.copy()
+        self.taban = self.orijinal.copy()
+```
+
+- `self.orijinal` açılan fotoğraf. Hiç değiştirilmiyor. Sıfırla'ya basınca buna dönüyoruz.
+- `self.dizi` ekranda görünen hâl. Kaydet bunu kaydediyor.
+- `self.taban` kaydırıcının üstüne bindiği hâl. Son uygulanan filtre veya damgadan sonraki fotoğraf. Aşağıda neden lazım olduğunu açıklıyorum.
+- `.copy()` önemli. Kopyalamadan `self.dizi = self.orijinal` yazsaydık ikisi aynı diziyi gösterirdi. Birini değiştirince öbürü de değişirdi.
+
+### Üst çubuğa yeni butonlar
+
+```python
+        self._buton_cubugu([
+            ("Aç", self.ac),
+            ("Sıfırla", self.sifirla),
+            ("↻ Döndür", lambda: self.uygula(F.dondur)),
+            ("⇄ Aynala", lambda: self.uygula(F.aynala)),
+            ("Kaydet", self.kaydet),
+        ])
+```
+
+- Aç, Sıfırla ve Kaydet ek bir bilgiye ihtiyaç duymadığı için `lambda` olmadan direkt fonksiyonun adını veriyoruz.
+
+### Kaydırıcı
+
+```python
+        self.kaydirici = tk.Scale(kok, from_=-100, to=100,
+                                  orient="horizontal", command=self.kaydir)
+        self.kaydirici.pack()
+```
+
+- `Scale` sürüklenebilen bir kaydırıcı. Değeri -100 ile 100 arasında.
+- `orient="horizontal"` yatay olmasını sağlıyor.
+- `command=self.kaydir` butonlardan farklı çalışıyor. Kaydırıcı her oynadığında `kaydir` çağrılıyor. Bu yüzden sürüklerken fotoğrafın değiştiğini anında görüyoruz.
+
+### kaydir(deger) ve "taban" neden lazım?
+
+```python
+    def kaydir(self, deger):
+        self.dizi = F.parlaklik(self.taban, int(deger))
+        self.goster()
+```
+
+- Tkinter kaydırıcının değerini metin olarak gönderiyor. `int(deger)` ile sayıya çeviriyoruz.
+- Parlaklığı `self.dizi` üstüne değil hep `self.taban` üstüne ekliyoruz. Neden? Kaydırıcıyı 0'dan 50'ye sürüklerken fonksiyon 1, 2, 3... 50 için ayrı ayrı çağrılıyor. Her seferinde ekrandaki fotoğrafa eklesek 1+2+3+...+50 birikirdi ve fotoğraf bembeyaz olurdu.
+- Taban sabit kaldığı için sonuç hep "taban + kaydırıcının şu anki değeri" oluyor. Kaydırıcıyı geri çekince fotoğraf da geri kararıyor.
+
+### uygula(fn) güncellendi
+
+```python
+    def uygula(self, fn):
+        self.dizi = fn(self.dizi)
+        self.taban = self.dizi.copy()
+        self.kaydirici.set(0)
+        self.goster()
+```
+
+- Filtre uygulandıktan sonra yeni hâli taban yapıyoruz. Kaydırıcı artık bunun üstüne çalışıyor.
+- `self.kaydirici.set(0)` kaydırıcıyı sıfıra çekiyor. Parlaklık ayarı zaten yeni tabanın içinde olduğu için tekrar eklenmesin.
+
+### damgala() kısaldı
+
+```python
+    def damgala(self):
+        metin = self.damga_metni.get()
+        self.uygula(lambda d: F.damga(d, metin))
+```
+
+- Damga da bir filtre gibi tabanı güncellemeli. Aynı satırları tekrar yazmak yerine `uygula` fonksiyonunu kullandım.
+
+### ac()
+
+```python
+    def ac(self):
+        yol = filedialog.askopenfilename()
+        if yol:
+            self.orijinal = F.yukle(yol)
+            self.sifirla()
+```
+
+- `askopenfilename()` dosya seçme penceresini açıyor ve seçilen dosyanın yolunu veriyor.
+- Kullanıcı İptal'e basarsa boş metin geliyor. `if yol:` bu durumda hiçbir şey yapmamak için.
+- Yeni fotoğrafı orijinal yapıp `sifirla()` çağırıyoruz. Böylece dizi, taban ve kaydırıcı da ayarlanıyor.
+
+### sifirla()
+
+```python
+    def sifirla(self):
+        self.dizi = self.orijinal.copy()
+        self.taban = self.orijinal.copy()
+        self.kaydirici.set(0)
+        self.goster()
+```
+
+- Bütün filtreleri geri alıp fotoğrafı açıldığı hâline döndürüyor. Taban da orijinale dönüyor, kaydırıcı sıfırlanıyor.
+
+### kaydet()
+
+```python
+    def kaydet(self):
+        yol = filedialog.asksaveasfilename(defaultextension=".png")
+        if yol:
+            F.kaydet(self.dizi, yol)
+```
+
+- `asksaveasfilename` "farklı kaydet" penceresini açıyor. `defaultextension=".png"` dosya adının sonuna uzantı yazılmazsa .png eklenmesini sağlıyor.
+- Ekranda ne görünüyorsa (`self.dizi`) çekirdekteki `kaydet` fonksiyonuyla dosyaya yazılıyor.
+
+### Bu partta ne öğrendim?
+
+- Kaydırıcı her harekette fonksiyonu çağırıyor. Sonucun birikmemesi için sabit bir taban üstüne hesaplamak gerekiyor.
+- Fotoğrafın birden fazla kopyasını tutmak (orijinal, dizi, taban) geri alma ve sıfırlama işlerini kolaylaştırıyor.
+- `.copy()` kullanmazsak iki değişken aynı diziyi paylaşıyor.
+
+## Sonuç
+
+Uygulama tamamlandı. `python main.py` ile açılıyor. Fotoğraf açılıyor, filtreler uygulanıyor, damga basılıyor, parlaklık ayarlanıyor ve sonuç kaydediliyor. Çekirdek (islemler.py) ile arayüz (uygulama.py) ayrı olduğu için yeni bir filtre eklemek iki adım: islemler.py'ye fonksiyonu yaz, uygulama.py'deki listeye bir buton satırı ekle.

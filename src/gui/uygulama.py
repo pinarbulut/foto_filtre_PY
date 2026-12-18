@@ -1,4 +1,5 @@
 import tkinter as tk
+from tkinter import filedialog
 
 from PIL import Image, ImageTk
 
@@ -10,11 +11,16 @@ class Uygulama:
         self.kok = kok
         kok.title("Mini Foto Filtre")
 
-        self.dizi = F.yukle("ornek/manzara.png")
+        self.orijinal = F.yukle("ornek/manzara.png")
+        self.dizi = self.orijinal.copy()
+        self.taban = self.orijinal.copy()
 
         self._buton_cubugu([
+            ("Aç", self.ac),
+            ("Sıfırla", self.sifirla),
             ("↻ Döndür", lambda: self.uygula(F.dondur)),
             ("⇄ Aynala", lambda: self.uygula(F.aynala)),
+            ("Kaydet", self.kaydet),
         ])
 
         self.resim_etiketi = tk.Label(kok)
@@ -40,6 +46,10 @@ class Uygulama:
         self.damga_metni.pack(side="left")
         tk.Button(cerceve, text="Damgala", command=self.damgala).pack(side="left")
 
+        self.kaydirici = tk.Scale(kok, from_=-100, to=100,
+                                  orient="horizontal", command=self.kaydir)
+        self.kaydirici.pack()
+
         self.goster()
 
     def _buton_cubugu(self, butonlar):
@@ -55,12 +65,34 @@ class Uygulama:
 
     def uygula(self, fn):
         self.dizi = fn(self.dizi)
+        self.taban = self.dizi.copy()
+        self.kaydirici.set(0)
         self.goster()
 
     def damgala(self):
         metin = self.damga_metni.get()
-        self.dizi = F.damga(self.dizi, metin)
+        self.uygula(lambda d: F.damga(d, metin))
+
+    def kaydir(self, deger):
+        self.dizi = F.parlaklik(self.taban, int(deger))
         self.goster()
+
+    def ac(self):
+        yol = filedialog.askopenfilename()
+        if yol:
+            self.orijinal = F.yukle(yol)
+            self.sifirla()
+
+    def sifirla(self):
+        self.dizi = self.orijinal.copy()
+        self.taban = self.orijinal.copy()
+        self.kaydirici.set(0)
+        self.goster()
+
+    def kaydet(self):
+        yol = filedialog.asksaveasfilename(defaultextension=".png")
+        if yol:
+            F.kaydet(self.dizi, yol)
 
 
 def calistir():

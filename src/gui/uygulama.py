@@ -37,6 +37,7 @@ class Uygulama:
             ("Bulanık", lambda: self.uygula(lambda d: F.bulanik(d, 3))),
             ("Kenar", lambda: self.uygula(F.kenar)),
             ("Keskinleştir", lambda: self.uygula(F.keskinlestir)),
+            ("Sobel", lambda: self.uygula(F.sobel)),
         ])
 
         cerceve = tk.Frame(kok)
